@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!scripts/
+scripts/**
+!scripts/loopback.sh
+!scripts/autostart
+!scripts/entrypoint
+!scripts/check.py
+!scripts/opencli

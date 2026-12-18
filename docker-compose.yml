@@ -1,0 +1,33 @@
+services:
+  chrome:
+    platform: linux/amd64
+    build:
+      context: .
+    image: opencli-chrome:2.1.0
+    container_name: opencli-chrome
+    network_mode: host
+    restart: unless-stopped
+    shm_size: 1gb
+    stop_grace_period: 60s
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      TZ: "${TZ:-Etc/UTC}"
+      CUSTOM_USER: "${DESKTOP_USER:-opencli}"
+      PIXELFLUX_WAYLAND: "${PIXELFLUX_WAYLAND:-false}"
+      CUSTOM_PORT: "3000"
+      CUSTOM_HTTPS_PORT: "3001"
+      CUSTOM_WS_PORT: "8082"
+      CHROME_PROXY_SERVER: "${CHROME_PROXY_SERVER:-}"
+      CHROME_PROXY_BYPASS_LIST: "${CHROME_PROXY_BYPASS_LIST:-}"
+    secrets:
+      - desktop_password
+    volumes:
+      - profile:/config
+
+volumes:
+  profile:
+
+secrets:
+  desktop_password:
+    file: ./desktop.password

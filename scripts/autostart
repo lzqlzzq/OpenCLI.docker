@@ -1,0 +1,24 @@
+#!/bin/sh
+# Use the LinuxServer desktop's sandbox model and a dedicated CDP profile.
+set -eu
+unset PASSWORD
+profile=/config/chrome-cdt-profile
+mkdir -p "$profile"
+# This profile must be exclusive to the running container.
+rm -f "$profile/SingletonCookie" "$profile/SingletonLock" "$profile/SingletonSocket"
+platform=x11
+if [ "${PIXELFLUX_WAYLAND:-}" = true ]; then platform=wayland; fi
+set --
+if [ -n "${CHROME_PROXY_SERVER:-}" ]; then
+  set -- "--proxy-server=$CHROME_PROXY_SERVER"
+  if [ -n "${CHROME_PROXY_BYPASS_LIST:-}" ]; then
+    set -- "$@" "--proxy-bypass-list=$CHROME_PROXY_BYPASS_LIST"
+  fi
+fi
+/usr/bin/google-chrome \
+  --no-first-run --no-default-browser-check --start-maximized \
+  --no-sandbox --password-store=basic --test-type \
+  --ozone-platform="$platform" \
+  --user-data-dir="$profile" \
+  --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 \
+  "$@" about:blank &

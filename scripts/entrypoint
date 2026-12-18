@@ -1,0 +1,26 @@
+#!/bin/bash
+# Validate credentials before LinuxServer starts its desktop services.
+set -euo pipefail
+export LC_ALL=C
+if ! [[ ${CUSTOM_USER:-} =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$ ]]; then
+  echo 'Set a valid desktop username.' >&2
+  exit 64
+fi
+if [[ -n ${CHROME_PROXY_SERVER:-} ]]; then
+  if ! [[ $CHROME_PROXY_SERVER =~ ^(https?|socks[45])://[a-zA-Z0-9.-]+:([0-9]{1,5})$ ]] ||
+      (( 10#${BASH_REMATCH[2]} < 1 || 10#${BASH_REMATCH[2]} > 65535 )); then
+    echo 'Set a proxy URL with a scheme, host and port, without credentials.' >&2
+    exit 64
+  fi
+elif [[ -n ${CHROME_PROXY_BYPASS_LIST:-} ]]; then
+  echo 'CHROME_PROXY_BYPASS_LIST requires CHROME_PROXY_SERVER.' >&2
+  exit 64
+fi
+PASSWORD=$(cat /run/secrets/desktop_password)
+if ! [[ $PASSWORD =~ ^[A-Za-z0-9]{24,64}$ ]]; then
+  echo 'Use a random 24-64 character alphanumeric desktop password.' >&2
+  exit 64
+fi
+export PASSWORD
+unset LC_ALL
+exec /init "$@"

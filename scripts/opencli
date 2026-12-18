@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+unset PASSWORD
+export HOME=/config
+cd /config
+if [ "$(id -u)" = 0 ]; then
+  exec /usr/bin/s6-setuidgid abc /opt/opencli/node_modules/.bin/opencli "$@"
+fi
+exec /opt/opencli/node_modules/.bin/opencli "$@"

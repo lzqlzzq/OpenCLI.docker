@@ -1,0 +1,20 @@
+# Runtime state stays outside the source tree.
+.env
+.env.*
+*.env
+*.password
+*.key
+*.pem
+*.log
+config/
+data/
+secrets/
+profiles/
+downloads/
+node_modules/
+*.tar
+*.tar.*
+*.zip
+.DS_Store
+__pycache__/
+.tmp-*
