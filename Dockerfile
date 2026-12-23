@@ -1,15 +1,21 @@
-FROM node:24.15.0-bookworm-slim@sha256:4e6b70dd6cbfc88c8157ba19aa3d9f9cce6ba4703576d55459e45efcbc9c5f5d AS cli
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS cli
 WORKDIR /opt/opencli
 COPY --chmod=0644 package.json package-lock.json ./
 RUN npm ci --ignore-scripts --omit=dev --no-audit --no-fund \
     && test -x node_modules/.bin/opencli \
     && test -f node_modules/@jackwener/opencli/dist/src/daemon.js
 
-FROM lscr.io/linuxserver/chrome:147.0.7727.116-1-ls90@sha256:c8f38d381285ca4f0bbd9c9c9becbbe4f9aeab870a4bc7021567dd32a011a706
+FROM lscr.io/linuxserver/chrome:159.0.8154.112-1-ls147@sha256:cb9065d8f1b9cb0f461af65cade09a0cea8ef135ff6529530521d2607a2e47d7
+
+# The desktop now bundles a private X server. First-run setup needs its own display.
+RUN apt-get -o Acquire::Retries=3 -o Dir::Etc::sourceparts=- update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Dir::Etc::sourceparts=- install -y --no-install-recommends \
+       openbox xauth xdotool xvfb \
+    && rm -rf /var/lib/apt/lists/*
 
 # The release tag and the extension manifest version can differ.
-ARG BRIDGE_ASSET=v1.7.0/opencli-extension.zip
-ARG BRIDGE_SHA256=5b258447c13a6153ce86803b57fd4e40093d89a22fea1c63c2d9e353bf6aa146
+ARG BRIDGE_ASSET=v2.2.0/opencli-extension-v1.0.29.zip
+ARG BRIDGE_SHA256=9c6373c2f3c54643f384eb5d822b0dfb10dd0e87cc3887415d9fd8ab4ebf739c
 RUN set -eu; \
     mkdir -p /opt/opencli; cd /opt/opencli; \
     curl --fail --location --proto '=https' --retry 3 --max-time 120 \

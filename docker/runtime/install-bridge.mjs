@@ -29,6 +29,10 @@ async function chooseFolder() {
   for (let i = 0; i < 50; i++) {
     if (/extension directory/i.test(xdo('getactivewindow', 'getwindowname'))) {
       const dialog = xdo('getactivewindow');
+      // GTK can start on Recent with the Open button disabled.
+      await sleep(700);
+      xdo('key', 'alt+Home');
+      await sleep(700);
       xdo('key', 'ctrl+l');
       await sleep(500);
       xdo('key', 'ctrl+a');
@@ -88,8 +92,12 @@ async function install() {
     throw new Error('Missing Chrome control ' + selector);
   }
   try {
-    await click('#devMode', '!button.checked');
-    await sleep(500);
+    // Chrome initializes the toggle asynchronously. Recheck before loading.
+    for (let i = 0; i < 5; i++) {
+      await click('#devMode', '!button.checked');
+      await sleep(500);
+      if (await evaluate(`${toolbar}?.querySelector('#devMode')?.checked`)) break;
+    }
     await click('#loadUnpacked');
   } finally {
     socket.close();

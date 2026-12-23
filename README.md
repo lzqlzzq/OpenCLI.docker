@@ -6,7 +6,7 @@ Run a persistent Chrome desktop and OpenCLI on a dedicated Linux host. Connect t
 
 - Linux x86-64, Docker Engine, Docker Compose v2.17 or later, Bash and OpenSSL
 - Free TCP ports 3000, 3001, 9222 and 19825 on the host
-- Access to the LinuxServer container registry, Docker Hub, the npm registry and GitHub release assets during the build
+- Access to the LinuxServer container registry, Docker Hub, Debian package repositories, the npm registry and GitHub release assets during the build
 
 Compose publishes ports on host loopback by default. The desktop password protects the desktop only. CDP and the OpenCLI daemon give clients control of the browser. Restrict access to trusted clients, including containers on the Compose network. The image retains the LinuxServer Chrome launcher's `--no-sandbox` setting. See the [LinuxServer security notes](https://docs.linuxserver.io/images/docker-chrome/).
 
@@ -59,7 +59,7 @@ The Chrome container checks the desktop authentication challenge, Chrome version
 
 ## Runtime
 
-Compose uses a bridge network. The HAProxy sidecar shares the Chrome container's network namespace. LinuxServer serves the desktop directly. Its internal Selkies port 8082 stays unpublished. The s6 supervisor runs the OpenCLI daemon as the desktop user.
+Compose uses a bridge network. The HAProxy sidecar shares the Chrome container's network namespace. LinuxServer serves the desktop directly. Selkies serves HTTP and HTTPS on ports 3000 and 3001. The s6 supervisor runs the OpenCLI daemon as the desktop user.
 
 | Host TCP port | Container TCP port | Destination |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ Compose accepts the following variables through the shell or an untracked `.env`
 
 The proxy applies to Chrome only. Keep loopback traffic local. For the new browser settings to take effect, recreate both containers using `docker compose up -d --force-recreate --no-build --wait`.
 
-The LinuxServer image supplies Nginx HTTP Basic authentication for the desktop. OpenCLId enables it by passing the desktop credentials to LinuxServer. Compose mounts the password as a file secret. The entrypoint accepts 24–64 alphanumeric characters and provides the value to LinuxServer initialization. Protect access to the container and its processes. To rotate it, replace the password file with a new random value and mode 0600, then run `docker compose up -d --force-recreate --no-build --wait`.
+The LinuxServer image uses Selkies HTTP Basic authentication for the desktop. OpenCLId enables it by passing the desktop credentials to LinuxServer. Compose mounts the password as a file secret. The entrypoint accepts 24–64 alphanumeric characters and provides the value to LinuxServer initialization. Protect access to the container and its processes. To rotate it, replace the password file with a new random value and mode 0600, then run `docker compose up -d --force-recreate --no-build --wait`.
 
 Use `docker compose down` to stop and remove both containers while retaining the volume. Leave the project name unchanged when reusing a profile. Never share a profile between running containers. For recovery on a new host, start with an empty volume, verify the bridge and sign in again. Keep Chrome profiles and session data out of Git and build inputs.
 

@@ -2,6 +2,6 @@
   "name": "openclid",
   "private": true,
   "dependencies": {
-    "@jackwener/opencli": "2.1.0"
+    "@jackwener/opencli": "2.2.0"
   }
 }

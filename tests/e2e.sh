@@ -30,6 +30,9 @@ for attempt in 1 2; do
   ./scripts/verify.sh
   test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/)" = 401
   test "$(curl -ksS -o /dev/null -w '%{http_code}' https://127.0.0.1:3001/)" = 401
+  # Send credentials over stdin so the password stays out of the process list.
+  printf 'user = "%s:%s"\n' "${DESKTOP_USER:-opencli}" "$(<desktop.password)" |
+    curl -ksS --config - -o /dev/null -w '%{http_code}\n' https://127.0.0.1:3001/ | grep -x 200
   curl -fsS http://127.0.0.1:9222/json/version | jq -e '.webSocketDebuggerUrl | startswith("ws://127.0.0.1:9222/")'
   if [[ $attempt == 1 ]]; then
     echo 'Check Hacker News from container and host'
