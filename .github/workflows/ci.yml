@@ -8,12 +8,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - run: python3 -B -m unittest discover -s tests -v
       - run: ./scripts/init.sh
-      - run: docker compose build chrome
+      - name: Build Chrome
+        shell: bash
+        run: |
+          for delay in 10 30 0; do
+            if docker compose build chrome 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              break
+            fi
+            if [[ $delay == 0 ]] || ! grep -Eiq 'toomanyrequests|429 Too Many Requests' "$RUNNER_TEMP/build.log"; then
+              exit 1
+            fi
+            sleep "$delay"
+          done
       - name: Check published ports before and after recreation
         run: |
           for attempt in 1 2; do
