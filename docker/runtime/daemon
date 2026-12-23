@@ -1,0 +1,6 @@
+#!/usr/bin/with-contenv sh
+set -eu
+unset PASSWORD
+export HOME=/config
+cd /config
+exec /usr/bin/s6-setuidgid abc /usr/local/bin/node /opt/opencli/node_modules/@jackwener/opencli/dist/src/daemon.js
