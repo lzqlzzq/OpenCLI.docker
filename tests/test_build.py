@@ -82,6 +82,18 @@ class BuildTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0 if valid else 64, result.stderr)
 
     @unittest.skipUnless(shutil.which("docker"), "Docker Compose CLI unavailable")
+    def test_compose_image(self):
+        for override in ("", "openclid:local", "docker.io/lzqlzzzq/openclid:1.2.3"):
+            with self.subTest(override=override):
+                result = subprocess.check_output(
+                    ["docker", "compose", "config", "--format", "json"], cwd=ROOT, text=True,
+                    env=dict(os.environ, OPENCLID_IMAGE=override))
+                chrome = json.loads(result)["services"]["chrome"]
+                self.assertNotIn("build", chrome)
+                self.assertEqual(chrome["image"], override or "docker.io/lzqlzzzq/openclid:latest")
+                self.assertEqual(chrome["platform"], "linux/amd64")
+
+    @unittest.skipUnless(shutil.which("docker"), "Docker Compose CLI unavailable")
     def test_compose(self):
         for address in ("", "192.0.2.1", "0.0.0.0"):
             with self.subTest(address=address):

@@ -1,31 +1,33 @@
 # OpenCLId
 
-OpenCLId runs a persistent Chrome desktop in Docker Compose. Open the desktop in a browser, control the same session with OpenCLI, or connect a Chrome DevTools Protocol (CDP) client.
+[![CI](https://github.com/lzqlzzq/OpenCLId/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lzqlzzq/OpenCLId/actions/workflows/ci.yml)
+
+OpenCLId runs a persistent Chrome desktop in Docker Compose using the published `linux/amd64` image on [Docker Hub](https://hub.docker.com/r/lzqlzzzq/openclid) (`docker.io/lzqlzzzq/openclid:latest`). Open the desktop in a browser, control the same session with OpenCLI, or connect a Chrome DevTools Protocol (CDP) client.
 
 Docker publishes all four ports on `127.0.0.1` by default. The desktop password protects only the Selkies desktop (`3000`, `3001`). CDP (`9222`) and OpenCLI (`19825`) have no auth and give full browser control. Restrict access to trusted clients, including Compose network containers. Chrome keeps the LinuxServer `--no-sandbox` flag, so review the [LinuxServer security notes](https://docs.linuxserver.io/images/docker-chrome/).
 
-A fresh `profile` volume gives an empty Chrome profile with no accounts, credentials, or adapter overrides. Rebuilding or recreating against an existing `profile` volume preserves it.
+A fresh `profile` volume gives an empty Chrome profile with no accounts, credentials, or adapter overrides. Upgrading, rebuilding, or recreating against an existing `profile` volume preserves it.
 
 ## Requirements
 
-- Linux `amd64`, Docker Engine, Docker Compose v2.17+, Bash, OpenSSL, and `curl`
-- Optional host Node.js `>=20.18.1` and `npm` (per `package-lock.json`) for the host `opencli` CLI
+- Linux `amd64`, Docker Engine, Docker Compose v2.23.1+ for [inline HAProxy configuration](https://docs.docker.com/reference/compose-file/configs/), Bash, OpenSSL, and `curl`
 - Free host TCP ports `3000`, `3001`, `9222`, and `19825` on the bind address
-- Build-time HTTPS access to `lscr.io`, Docker Hub, Debian repos, `registry.npmjs.org`, and GitHub Releases
+- Outbound HTTPS access to Docker Hub (`docker.io`) to pull `docker.io/lzqlzzzq/openclid:latest` and the pinned `haproxy` image
+- Optional host Node.js `>=20.18.1`, `npm` (per `package-lock.json`), and HTTPS access to `registry.npmjs.org` for the host `opencli` CLI
+- Building from source additionally requires outbound HTTPS access to `lscr.io`, Debian repos, `registry.npmjs.org`, and GitHub Releases
 
 ## Quick start
 
-Run from the repository root on a fresh Linux `amd64` host.
+Run from the repository root on a fresh Linux `amd64` host. Compose pulls the published image directly. For a minimal deployment, copy [compose.yaml](compose.yaml), [scripts/init.sh](scripts/init.sh), and [scripts/verify.sh](scripts/verify.sh) with their relative paths and executable permissions.
 
 ```bash
 ./scripts/init.sh
-docker compose build chrome
-docker compose up -d --no-build --wait
+docker compose up -d --wait
 docker compose ps
 ./scripts/verify.sh --bridge
 ```
 
-`./scripts/init.sh` creates `desktop.password` (48 random hex chars, mode `0600`) and refuses to overwrite it. Keep it out of Git and logs. To use a published image instead, see [Docker Hub releases](#docker-hub-releases).
+`./scripts/init.sh` creates `desktop.password` (48 random hex chars, mode `0600`) and refuses to overwrite it. Keep it out of Git and logs. To pin a published version or digest, set `OPENCLID_IMAGE` as described in [Docker Hub releases](#docker-hub-releases). To build locally instead, see [Build from source](#build-from-source).
 
 Both containers should report `healthy`, though health checks pass even when the extension is disconnected. `./scripts/verify.sh --bridge` checks Compose config, desktop `401` auth, Chrome CDP, matching CLI and daemon versions, a connected extension (retrying once after 5 seconds), and both HAProxy routes.
 
@@ -107,13 +109,14 @@ The build downloads the pinned extension from [OpenCLI Releases](https://github.
 - On an existing profile, OpenCLId reloads the enabled extension if the checksum changed or the profile has no checksum. Disabled or removed extensions stay untouched.
 - If the checksums match, OpenCLId skips setup.
 
-To upgrade, update your checkout first. Rebuild the image or use the [published image](#docker-hub-releases) in place of the build command. Recreate both containers with the same profile.
+To upgrade to the latest published image while preserving the `profile` volume, update your checkout first if needed, then pull and recreate both containers.
 
 ```bash
-docker compose build chrome
-docker compose up -d --no-build --force-recreate --wait
+docker compose up -d --pull always --force-recreate --wait
 ./scripts/verify.sh --bridge
 ```
+
+If you set `OPENCLID_IMAGE` to a pinned version or digest, update `OPENCLID_IMAGE` before running those commands. For a locally built image, rebuild and recreate without `--pull always` as shown in [Build from source](#build-from-source).
 
 Stop and remove containers while keeping `profile`.
 
@@ -126,7 +129,7 @@ docker compose down
 If extension reload fails, the desktop still starts. Recreate both services and verify the bridge, or click **Reload** on the OpenCLI card at `chrome://extensions`.
 
 ```bash
-docker compose up -d --no-build --force-recreate --wait
+docker compose up -d --force-recreate --wait
 ./scripts/verify.sh --bridge
 ```
 
@@ -148,6 +151,7 @@ Set variables in the shell or an untracked `.env` file.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `OPENCLID_IMAGE` | `docker.io/lzqlzzzq/openclid:latest` | Optional image override for a published version tag, digest, or local build such as `openclid:local`. |
 | `BIND_ADDRESS` | `127.0.0.1` | Host IPv4 bind address for all four ports. |
 | `DESKTOP_USER` | `opencli` | Desktop username (1 to 32 ASCII letters, digits, `.`, `_`, or `-`, starting with a letter or digit). |
 | `PUID`, `PGID` | `1000`, `1000` | UID and GID for `abc`. |
@@ -156,25 +160,30 @@ Set variables in the shell or an untracked `.env` file.
 | `CHROME_PROXY_SERVER` | Empty | Chrome-only `http`, `https`, `socks4`, or `socks5` proxy URL with host or IPv4 and port `1` to `65535`, no credentials. |
 | `CHROME_PROXY_BYPASS_LIST` | Empty | Semicolon-separated Chrome bypass patterns. Requires `CHROME_PROXY_SERVER`. Keep loopback local. |
 
-Proxy settings apply to Chrome only. Recreate both services with `docker compose up -d --no-build --force-recreate --wait` after changes. To rotate the desktop password, prepare a fresh random 24 to 64 character ASCII alphanumeric file with mode `0600`, replace `desktop.password`, and recreate both services.
+Proxy settings apply to Chrome only. Recreate both services with `docker compose up -d --force-recreate --wait` after changes. To rotate the desktop password, prepare a fresh random 24 to 64 character ASCII alphanumeric file with mode `0600`, replace `desktop.password`, and recreate both services.
 
 ## Releases, dependencies, and tests
 
 ### Docker Hub releases
 
-`.github/workflows/ci.yml` publishes the tested `linux/amd64` image to `docker.io/<DOCKERHUB_USERNAME>/openclid` using variable `DOCKERHUB_USERNAME` and secret `DOCKERHUB_TOKEN`. Current `main` publishes `latest`, `vX.Y.Z` tags publish `X.Y.Z` only, and PRs or other branches run checks only.
+Published `linux/amd64` images are hosted on [Docker Hub](https://hub.docker.com/r/lzqlzzzq/openclid) (`docker.io/lzqlzzzq/openclid`). `.github/workflows/ci.yml` tests the locally built image and publishes it using variable `DOCKERHUB_USERNAME` and secret `DOCKERHUB_TOKEN`. Current `main` publishes `latest`, `vX.Y.Z` tags publish `X.Y.Z` only, and PRs or other branches run checks only.
 
-To use a published image instead of building, set `DOCKERHUB_USERNAME` first.
+To pin an image, set `OPENCLID_IMAGE` in the shell or `.env`. Use a published tag or digest from [Docker Hub tags](https://hub.docker.com/r/lzqlzzzq/openclid/tags), in the form `docker.io/lzqlzzzq/openclid:X.Y.Z` or `docker.io/lzqlzzzq/openclid@sha256:<digest>`.
+
+### Build from source
+
+Use a full checkout. Run `./scripts/init.sh` once if you do not yet have `desktop.password`. Build locally and set `OPENCLID_IMAGE` to run your local image. Omit `--pull always` because `openclid:local` exists only on your Docker host.
 
 ```bash
-image="docker.io/${DOCKERHUB_USERNAME:?}/openclid:latest"
-docker pull "$image"
-docker tag "$image" openclid:local
+docker build -t openclid:local .
+export OPENCLID_IMAGE=openclid:local
+docker compose up -d --force-recreate --wait
+./scripts/verify.sh --bridge
 ```
 
 ### Dependency updates
 
-If Renovate is enabled, `renovate.json` schedules weekly Monday UTC updates, leaves merges to maintainers, enables lockfile maintenance, and pins Docker digests. It tracks npm, Docker images, GitHub Actions, and `BRIDGE_ASSET` plus `BRIDGE_SHA256` together in `Dockerfile`. Review the manifest and run `./scripts/verify.sh --bridge` after upgrades because release tags and extension versions can differ.
+If Renovate is enabled, `renovate.json` schedules weekly Monday UTC updates, leaves merges to maintainers, enables lockfile maintenance, pins Docker digests, and excludes the published `docker.io/lzqlzzzq/openclid` self image so `compose.yaml` stays on `latest`. It tracks npm, base and sidecar Docker images, GitHub Actions, and `BRIDGE_ASSET` plus `BRIDGE_SHA256` together in `Dockerfile`. Review the manifest and run `./scripts/verify.sh --bridge` after upgrades because release tags and extension versions can differ.
 
 ### Tests
 
@@ -185,4 +194,4 @@ python3 -B -m unittest discover -s tests -v
 docker compose config -q
 ```
 
-In CI, `tests/e2e.sh` runs only on a disposable runner (`GITHUB_ACTIONS=true`), checking desktop auth, CDP, host and container clients, first-run install, reload on a simulated digest change, unchanged skip, and `localStorage` persistence before `docker compose down -v`.
+In CI, `.github/workflows/ci.yml` builds `openclid:local` with `docker build -t openclid:local .` and runs `tests/e2e.sh` with `OPENCLID_IMAGE=openclid:local` on a disposable runner (`GITHUB_ACTIONS=true`). This tests the locally built image for desktop auth, CDP, host and container clients, first-run install, reload on a simulated digest change, unchanged skip, and `localStorage` persistence before `docker compose down -v`.

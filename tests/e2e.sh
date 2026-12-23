@@ -27,6 +27,9 @@ check_hn() {
 
 for attempt in 1 2 3; do
   docker compose up -d --no-build --force-recreate --wait --wait-timeout 180
+  # The release job must publish the exact image that passed these checks.
+  test "$(docker inspect --format '{{.Image}}' "$(docker compose ps -q chrome)")" = \
+    "$(docker image inspect --format '{{.Id}}' openclid:local)"
   ./scripts/verify.sh
   test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/)" = 401
   test "$(curl -ksS -o /dev/null -w '%{http_code}' https://127.0.0.1:3001/)" = 401

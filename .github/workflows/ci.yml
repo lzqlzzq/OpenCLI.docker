@@ -17,7 +17,7 @@ jobs:
         shell: bash
         run: |
           for delay in 10 30 0; do
-            if docker compose build chrome 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            if docker build -t openclid:local . 2>&1 | tee "$RUNNER_TEMP/build.log"; then
               break
             fi
             if [[ $delay == 0 ]] || ! grep -Eiq 'toomanyrequests|429 Too Many Requests' "$RUNNER_TEMP/build.log"; then
@@ -27,6 +27,8 @@ jobs:
           done
       - run: npm ci --ignore-scripts --omit=dev --no-audit --no-fund
       - name: Check host and container clients, extension and profile persistence
+        env:
+          OPENCLID_IMAGE: openclid:local
         run: bash tests/e2e.sh
       - if: always()
         run: docker compose down -v

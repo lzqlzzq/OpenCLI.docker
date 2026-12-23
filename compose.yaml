@@ -1,9 +1,7 @@
 services:
   chrome:
     platform: linux/amd64
-    build:
-      context: .
-    image: openclid:local
+    image: ${OPENCLID_IMAGE:-docker.io/lzqlzzzq/openclid:latest}
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:3000:3000"
       - "${BIND_ADDRESS:-127.0.0.1}:3001:3001"
@@ -35,8 +33,9 @@ services:
         condition: service_started
         restart: true
     restart: unless-stopped
-    volumes:
-      - ./docker/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    configs:
+      - source: haproxy
+        target: /usr/local/etc/haproxy/haproxy.cfg
     healthcheck:
       test: ["CMD-SHELL", "wget -q -T 3 -O /dev/null http://127.0.0.1:19222/json/version && wget -q -T 3 -O /dev/null http://127.0.0.1:29825/ping"]
       interval: 15s
@@ -50,3 +49,20 @@ volumes:
 secrets:
   desktop_password:
     file: ./desktop.password
+
+configs:
+  haproxy:
+    content: |
+      defaults
+          mode tcp
+          timeout connect 5s
+          timeout client 24h
+          timeout server 24h
+
+      listen chrome-cdp
+          bind 0.0.0.0:19222
+          server chrome 127.0.0.1:9222
+
+      listen opencli
+          bind 0.0.0.0:29825
+          server daemon 127.0.0.1:19825
