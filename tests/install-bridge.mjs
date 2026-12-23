@@ -14,12 +14,14 @@ async function evaluate(expression) {
     const [event] = await once(socket, 'message');
     const reply = JSON.parse(event.data);
     if (reply.id !== id) continue;
-    if (reply.error || reply.result.exceptionDetails) throw new Error('Chrome UI evaluation failed');
+    if (reply.error?.message.includes('context')) return false;
+    if (reply.error) throw new Error(reply.error.message);
+    if (reply.result.exceptionDetails) throw new Error(reply.result.exceptionDetails.exception?.description);
     return reply.result.result.value;
   }
 }
 
-const toolbar = "document.querySelector('extensions-manager')?.shadowRoot.querySelector('extensions-toolbar')?.shadowRoot";
+const toolbar = "document.querySelector('extensions-manager')?.shadowRoot?.querySelector('extensions-toolbar')?.shadowRoot";
 async function click(selector, condition = 'true') {
   for (let i = 0; i < 50; i++) {
     if (await evaluate(`(() => {
