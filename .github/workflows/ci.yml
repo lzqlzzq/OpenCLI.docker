@@ -25,16 +25,9 @@ jobs:
             fi
             sleep "$delay"
           done
-      - name: Check published ports before and after recreation
-        run: |
-          for attempt in 1 2; do
-            docker compose up -d --no-build --force-recreate --wait --wait-timeout 180
-            ./scripts/verify.sh
-            test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/)" = 401
-            test "$(curl -ksS -o /dev/null -w '%{http_code}' https://127.0.0.1:3001/)" = 401
-            curl -fsS http://127.0.0.1:9222/json/version | jq -e '.webSocketDebuggerUrl | startswith("ws://127.0.0.1:9222/")' >/dev/null
-            curl -fsS -H 'X-OpenCLI: 1' http://127.0.0.1:19825/status | jq -e '.ok and .daemonVersion' >/dev/null
-          done
+      - run: npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+      - name: Check host and container clients, extension and profile persistence
+        run: bash tests/e2e.sh
       - if: always()
         run: docker compose down -v
       - name: Select Docker Hub tag
