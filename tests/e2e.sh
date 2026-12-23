@@ -29,12 +29,21 @@ install_bridge() {
       sleep 2
     fi
     xdotool getactivewindow getwindowname'
-  curl -fsS http://127.0.0.1:9222/json/list | jq '[.[].type]'
+}
+
+report_bridge() {
   docker compose exec -T -u abc chrome node -e '
     const fs = require("node:fs");
-    const file = "/config/chrome-cdt-profile/Default/Secure Preferences";
-    if (fs.existsSync(file)) console.log("Extension registered:", fs.readFileSync(file,"utf8").includes("/opt/opencli/extension"));
+    for (const name of ["Preferences", "Secure Preferences"]) {
+      const file = "/config/chrome-cdt-profile/Default/" + name;
+      if (!fs.existsSync(file)) continue;
+      const settings = JSON.parse(fs.readFileSync(file)).extensions?.settings || {};
+      const match = Object.values(settings).find(e => e.path === "/opt/opencli/extension");
+      if (match) console.log("OpenCLI registered in", name, "disable reasons", match.disable_reasons);
+    }
   '
+  curl -fsS -H 'X-OpenCLI: 1' http://127.0.0.1:19825/status |
+    jq -e '{daemonVersion,extensionConnected,extensionVersion} | debug | .extensionConnected'
 }
 
 check_hn() {
@@ -54,17 +63,17 @@ for attempt in 1 2; do
     check_hn "${host[@]}"
     install_bridge
   fi
-  for i in {1..30}; do
+  for i in {1..75}; do
     if curl -fsS -H 'X-OpenCLI: 1' http://127.0.0.1:19825/status |
-      jq -e '.ok and .daemonVersion and .extensionConnected' >/dev/null; then break; fi
+      jq -e '.ok and .daemonVersion and .extensionConnected' >/dev/null; then echo "Bridge connected on probe $i"; break; fi
     sleep 1
   done
-  curl -fsS -H 'X-OpenCLI: 1' http://127.0.0.1:19825/status |
-    jq -e '{daemonVersion,extensionConnected,extensionVersion} | debug | .extensionConnected'
+  report_bridge
   ./scripts/verify.sh --bridge
   "${host[@]}" doctor | jq -e '.ok and .data.extensionConnected and .data.connectivity.ok'
   echo "Check browser profile on pass $attempt"
   "${container[@]}" browser open --session ci https://news.ycombinator.com/ | jq -e '.ok'
+  "${host[@]}" browser eval --session ci "location.hostname" | jq -e '.data == "news.ycombinator.com"'
   if [[ $attempt == 1 ]]; then
     "${container[@]}" browser eval --session ci "localStorage.setItem('openclid-ci','$marker'); true" | jq -e '.ok'
   fi
