@@ -1,0 +1,18 @@
+#!/bin/bash
+# LinuxServer runs this hook before the desktop and the daemon start.
+set -eu
+unset PASSWORD WAYLAND_DISPLAY
+export HOME=/config
+cd "$HOME"
+profile=/config/chrome-cdt-profile
+# Leave existing profiles alone, including a deliberately disabled or removed extension.
+if [[ -e "$profile/Local State" || -d "$profile/Default" ]]; then
+    exit 0
+fi
+
+# Keep UI input on a private display, including for Wayland desktops.
+echo 'Preparing the OpenCLI extension for a new Chrome profile'
+if ! s6-setuidgid abc timeout -k 5s 60s xvfb-run -a -s '-screen 0 1280x900x24' \
+    node /opt/opencli/install-bridge.mjs "$profile"; then
+    echo 'OpenCLI setup failed. Load /opt/opencli/extension manually at chrome://extensions.' >&2
+fi

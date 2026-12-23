@@ -23,10 +23,10 @@ docker compose up -d --no-build --wait
 docker compose ps
 ```
 
-Check both services before installing the bridge.
+Check desktop readiness and the live browser bridge.
 
 ```sh
-./scripts/verify.sh
+./scripts/verify.sh --bridge
 ```
 
 On the host, open **https://127.0.0.1:3001/**. For a remote Docker host, use a local SSH tunnel from your workstation, substituting your SSH destination.
@@ -37,9 +37,11 @@ ssh -N -L 127.0.0.1:3001:127.0.0.1:3001 user@docker-host
 
 Open the same HTTPS address on the workstation. The image generates a self-signed certificate on the first start. Verify the destination before accepting it. The default desktop username is `opencli`. Obtain the password from the private `desktop.password` file on the Docker host. Keep this file outside source control and logs.
 
-## Connect the browser bridge
+## Browser bridge setup
 
-The build downloads the extension from the [OpenCLI release](https://github.com/jackwener/OpenCLI/releases) pinned in the Dockerfile and verifies the archive checksum. No host-side extension download or browser profile import is required.
+The build downloads the extension from the [OpenCLI release](https://github.com/jackwener/OpenCLI/releases) pinned in the Dockerfile and verifies the archive checksum. On first startup, OpenCLId loads the unpacked extension in a temporary X display before it starts the desktop. It waits for Chrome to save the registration in the profile volume. Later starts preserve existing profiles, including extensions you disable or remove.
+
+If setup is interrupted, restart the container to retry. If automatic installation fails, the desktop remains available. To install the extension manually or add it to an existing profile, follow these steps.
 
 1. In the **container desktop**, open `chrome://extensions` in Chrome.
 2. Enable **Developer mode**.
@@ -53,7 +55,7 @@ docker compose exec -T chrome opencli doctor
 docker compose exec -T chrome opencli --help
 ```
 
-The Chrome container checks the desktop authentication challenge, Chrome version and daemon version. The proxy checks both TCP routes. Both containers can be healthy before you enable the extension. The explicit bridge check also requires a connected extension and matching CLI and daemon versions. Check the outcome of a failed browser operation before retrying it.
+The Chrome container checks the desktop authentication challenge, Chrome version and daemon version. The proxy checks both TCP routes. Both containers can be healthy while the extension is disconnected. The explicit bridge check also requires a connected extension and matching CLI and daemon versions. Check the outcome of a failed browser operation before retrying it.
 
 ## Runtime
 
@@ -93,9 +95,9 @@ Compose accepts the following variables through the shell or an untracked `.env`
 
 The proxy applies to Chrome only. Keep loopback traffic local. For the new browser settings to take effect, recreate both containers using `docker compose up -d --force-recreate --no-build --wait`.
 
-The password is mounted as a Compose file secret. The entrypoint accepts 24–64 alphanumeric characters and provides the value to LinuxServer initialization. Protect access to the container and its processes. To rotate it, replace the password file with a new random value and mode 0600, then run `docker compose up -d --force-recreate --no-build --wait`.
+The LinuxServer image supplies Nginx HTTP Basic authentication for the desktop. OpenCLId enables it by passing the desktop credentials to LinuxServer. Compose mounts the password as a file secret. The entrypoint accepts 24–64 alphanumeric characters and provides the value to LinuxServer initialization. Protect access to the container and its processes. To rotate it, replace the password file with a new random value and mode 0600, then run `docker compose up -d --force-recreate --no-build --wait`.
 
-Use `docker compose down` to stop and remove both containers while retaining the volume. Leave the project name unchanged when reusing a profile. Never share a profile between running containers. For recovery on a new host, start with an empty volume, load the bridge and sign in again. Keep Chrome profiles and session data out of Git and build inputs.
+Use `docker compose down` to stop and remove both containers while retaining the volume. Leave the project name unchanged when reusing a profile. Never share a profile between running containers. For recovery on a new host, start with an empty volume, verify the bridge and sign in again. Keep Chrome profiles and session data out of Git and build inputs.
 
 ## Docker Hub releases
 

@@ -6,46 +6,18 @@ host=(node_modules/.bin/opencli)
 container=(docker compose exec -T chrome opencli)
 marker=$(cat /proc/sys/kernel/random/uuid)
 
-install_bridge() {
-  timeout 30 docker compose exec -T chrome node --input-type=module < tests/install-bridge.mjs
+wait_for_storage() {
+  # Chrome batches localStorage writes. The bridge can read them before they reach disk.
   docker compose exec -T -u abc chrome sh -ec '
-    export DISPLAY=:1 HOME=/config
-    echo "X11 display $DISPLAY"
-    sleep 2
-    test -r /opt/opencli/extension/manifest.json
-    dialog=$(xdotool getactivewindow)
-    xdotool getwindowname "$dialog" | grep -i "extension directory"
-    xdotool key ctrl+l
-    sleep 0.5
-    xdotool key ctrl+a
-    xdotool type --delay 60 /opt/opencli/extension/
-    sleep 0.5
-    xdotool key Return
-    sleep 2
-    if [ "$(xdotool getactivewindow)" = "$dialog" ]; then
-      eval "$(xdotool getwindowgeometry --shell "$dialog")"
-      echo "Confirm directory selection in ${WIDTH}x${HEIGHT} dialog"
-      xdotool mousemove --window "$dialog" "$((WIDTH-50))" "$((HEIGHT-25))" click 1
-      sleep 2
-    fi
-    xdotool getactivewindow getwindowname'
-}
-
-check_registration() {
-  docker compose exec -T -u abc chrome node -e '
-    const fs = require("node:fs");
-    const dir = "/config/chrome-cdt-profile/Default/";
-    for (const name of ["Preferences", "Secure Preferences"]) {
-      if (!fs.existsSync(dir + name)) continue;
-      const settings = JSON.parse(fs.readFileSync(dir + name)).extensions?.settings || {};
-      const match = Object.values(settings).find(e => e.path === "/opt/opencli/extension");
-      if (match) {
-        console.log("OpenCLI registered in", name, "disable reasons", match.disable_reasons);
-        process.exit(0);
-      }
-    }
-    process.exit(1);
-  '
+    for i in $(seq 1 30); do
+      if grep -Fq "$1" "/config/chrome-cdt-profile/Default/Local Storage/leveldb/"*; then
+        exit 0
+      fi
+      sleep 1
+    done
+    echo "Chrome did not persist the test marker" >&2
+    exit 1
+  ' sh "$marker"
 }
 
 check_hn() {
@@ -63,9 +35,10 @@ for attempt in 1 2; do
     echo 'Check Hacker News from container and host'
     check_hn "${container[@]}"
     check_hn "${host[@]}"
-    install_bridge
-  else
-    check_registration || echo "No persisted OpenCLI extension entry after restart"
+    docker compose logs chrome | grep -F 'OpenCLI extension registered'
+  elif docker compose logs chrome | grep -F 'Preparing the OpenCLI extension'; then
+    echo 'The installer ran again on an existing profile' >&2
+    exit 1
   fi
   for i in {1..40}; do
     if curl -fsS -H 'X-OpenCLI: 1' http://127.0.0.1:19825/status |
@@ -85,11 +58,6 @@ for attempt in 1 2; do
   "${host[@]}" browser eval --session ci "localStorage.getItem('openclid-ci')" |
     jq -e --arg marker "$marker" '.ok and ([.data | .. | strings] | index($marker) != null)'
   if [[ $attempt == 1 ]]; then
-    # Chrome batches profile writes. Wait for its extension registration before recycling.
-    for i in {1..30}; do
-      if check_registration; then break; fi
-      sleep 1
-    done
-    check_registration || echo "No persisted OpenCLI extension entry before restart"
+    wait_for_storage
   fi
 done

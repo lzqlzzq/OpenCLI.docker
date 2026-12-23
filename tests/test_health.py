@@ -19,7 +19,7 @@ class HealthTests(unittest.TestCase):
         self.responses = [(401, b""), (200, b'{"Browser":"Chrome/123.4.5.6"}'),
                           (200, b'{"daemonVersion":"3.4.5","extensionConnected":false}')]
 
-    def test_ready_before_manual_install(self):
+    def test_basic_check_does_not_require_bridge(self):
         with patch.object(health, "probe", side_effect=self.responses) as probe:
             health.check(False, self.root)
             probe.assert_called_with(19825, "/status", {"X-OpenCLI": "1"})

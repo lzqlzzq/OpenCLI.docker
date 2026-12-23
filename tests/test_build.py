@@ -58,7 +58,7 @@ class BuildTests(unittest.TestCase):
 
     def test_shell_syntax(self):
         for path in [*RUNTIME.glob("*"), *ROOT.glob("scripts/*.sh")]:
-            if not path.is_file() or path.suffix == ".py":
+            if not path.is_file() or path.suffix in {".py", ".mjs"}:
                 continue
             subprocess.run(["bash", "-n", path], check=True)
             self.assertTrue(path.stat().st_mode & stat.S_IXUSR)

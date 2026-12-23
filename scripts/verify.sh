@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Use --bridge only after the manual first-run extension install.
+# Use --bridge for a live browser connectivity check.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if (( $# > 1 )) || [[ $# == 1 && $1 != --bridge ]]; then

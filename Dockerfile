@@ -25,9 +25,10 @@ RUN cd /opt/opencli && node -e "if (!require('./extension/manifest.json').versio
     && google-chrome --product-version > chrome.version
 
 COPY --chmod=0755 docker/runtime/entrypoint docker/runtime/autostart /opt/opencli/
-COPY --chmod=0644 docker/runtime/healthcheck.py /opt/opencli/
+COPY --chmod=0644 docker/runtime/healthcheck.py docker/runtime/install-bridge.mjs /opt/opencli/
 COPY --chmod=0755 docker/runtime/opencli /usr/local/bin/opencli
 COPY --chmod=0755 docker/runtime/daemon /custom-services.d/opencli
+COPY --chmod=0755 docker/runtime/first-start /custom-cont-init.d/opencli
 RUN install -m 0755 /opt/opencli/autostart /defaults/autostart_wayland \
     && install -m 0755 /opt/opencli/autostart /defaults/autostart
 

@@ -11,3 +11,5 @@ docker/runtime/**
 !docker/runtime/entrypoint
 !docker/runtime/healthcheck.py
 !docker/runtime/opencli
+!docker/runtime/first-start
+!docker/runtime/install-bridge.mjs
