@@ -1,12 +1,12 @@
 name: CI
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -37,3 +37,34 @@ jobs:
           done
       - if: always()
         run: docker compose down -v
+      - name: Select Docker Hub tag
+        id: release
+        if: github.event_name != 'pull_request' && github.event.deleted != true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ $GITHUB_REF == refs/heads/main ]]; then
+            head_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            if [[ $head_sha == "$GITHUB_SHA" ]]; then
+              echo 'tag=latest' >> "$GITHUB_OUTPUT"
+            fi
+          elif [[ $GITHUB_REF =~ ^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "tag=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish tested image to Docker Hub
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          : "${DOCKERHUB_USERNAME:?Missing Docker Hub username}" "${DOCKERHUB_TOKEN:?Missing Docker Hub token}"
+          image="docker.io/$DOCKERHUB_USERNAME/openclid:$TAG"
+          docker tag openclid:local "$image"
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          docker push "$image"

@@ -97,6 +97,20 @@ The password is mounted as a Compose file secret. The entrypoint accepts 24–64
 
 Use `docker compose down` to stop and remove both containers while retaining the volume. Leave the project name unchanged when reusing a profile. Never share a profile between running containers. For recovery on a new host, start with an empty volume, load the bridge and sign in again. Keep Chrome profiles and session data out of Git and build inputs.
 
+## Docker Hub releases
+
+GitHub Actions publishes the tested Linux x86-64 image to `docker.io/<username>/openclid`. Set the repository variable `DOCKERHUB_USERNAME` to the Docker Hub username. Store a token with write access in the repository secret `DOCKERHUB_TOKEN`.
+
+Pushes to the current tip of `main` publish `latest`. A Git tag such as `v1.2.3` publishes only `1.2.3`. Manual CI runs follow the same rules. Pull requests and other branches run checks only.
+
+To use a published image, replace `docker compose build chrome` in the startup steps with these commands. Set `DOCKERHUB_USERNAME` in your shell first.
+
+```sh
+image="docker.io/${DOCKERHUB_USERNAME:?}/openclid:latest"
+docker pull "$image"
+docker tag "$image" openclid:local
+```
+
 ## Dependency updates
 
 Enable Renovate for this repository. The configuration schedules weekly updates on Mondays in UTC and leaves merges to maintainers. It tracks npm, Docker images, GitHub Actions and the extension release tag and SHA256 together. Review the extension manifest and run the manual bridge check after an upgrade. A release tag can differ from its extension version.
