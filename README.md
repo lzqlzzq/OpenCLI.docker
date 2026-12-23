@@ -39,9 +39,11 @@ Open the same HTTPS address on the workstation. The image generates a self-signe
 
 ## Browser bridge setup
 
-The build downloads the extension from the [OpenCLI release](https://github.com/jackwener/OpenCLI/releases) pinned in the Dockerfile and verifies the archive checksum. On first startup, OpenCLId loads the unpacked extension in a temporary X display before it starts the desktop. It waits for Chrome to save the registration in the profile volume. Later starts preserve existing profiles, including extensions you disable or remove.
+The build downloads the extension from the [OpenCLI release](https://github.com/jackwener/OpenCLI/releases) pinned in the Dockerfile and verifies the archive checksum. On first startup, OpenCLId loads the unpacked extension in a temporary X display before it starts the desktop. It waits for Chrome to save the registration in the profile volume. OpenCLId records the archive SHA256 in the profile.
 
-If setup is interrupted, restart the container to retry. If automatic installation fails, the desktop remains available. To install the extension manually or add it to an existing profile, follow these steps.
+When a new image ships a different extension archive, OpenCLId reloads the enabled unpacked extension before the desktop starts. Profiles created before checksum tracking get one reload. An unchanged archive skips setup. OpenCLId leaves disabled or removed extensions alone.
+
+If a reload fails, restart the container to retry or use **Reload** on the OpenCLI card at `chrome://extensions`. If automatic installation fails, the desktop remains available. To install the extension manually or add it to an existing profile, follow these steps.
 
 1. In the **container desktop**, open `chrome://extensions` in Chrome.
 2. Enable **Developer mode**.

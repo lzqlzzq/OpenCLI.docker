@@ -25,7 +25,7 @@ check_hn() {
     jq -e '.ok and (.data[0].id > 0) and (.data[0].title | length > 0)'
 }
 
-for attempt in 1 2; do
+for attempt in 1 2 3; do
   docker compose up -d --no-build --force-recreate --wait --wait-timeout 180
   ./scripts/verify.sh
   test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/)" = 401
@@ -39,17 +39,20 @@ for attempt in 1 2; do
     check_hn "${container[@]}"
     check_hn "${host[@]}"
     docker compose logs chrome | grep -F 'OpenCLI extension registered'
-  elif docker compose logs chrome | grep -F 'Preparing the OpenCLI extension'; then
-    echo 'The installer ran again on an existing profile' >&2
+  elif [[ $attempt == 2 ]]; then
+    docker compose logs chrome | grep -F 'OpenCLI extension reloaded'
+  elif docker compose logs chrome | grep -E 'Preparing the OpenCLI extension|OpenCLI extension reloaded'; then
+    echo 'An unchanged extension was installed or reloaded again' >&2
     exit 1
   fi
+  docker compose exec -T -u abc chrome cmp /opt/opencli/bridge.sha256 /config/chrome-cdt-profile/.openclid-bridge.sha256
   for i in {1..40}; do
     if curl -fsS -H 'X-OpenCLI: 1' http://127.0.0.1:19825/status |
       jq -e '.ok and .daemonVersion and .extensionConnected' >/dev/null; then echo "Bridge connected on probe $i"; break; fi
     sleep 1
   done
   curl -fsS -H 'X-OpenCLI: 1' http://127.0.0.1:19825/status |
-    jq -e '.ok and .daemonVersion and .extensionConnected'
+    jq -e '.ok and .daemonVersion and .extensionConnected and .extensionCompatRange'
   ./scripts/verify.sh --bridge
   "${host[@]}" doctor | jq -e '.ok and .data.extensionConnected and .data.connectivity.ok'
   echo "Check browser profile on pass $attempt"
@@ -62,5 +65,8 @@ for attempt in 1 2; do
     jq -e --arg marker "$marker" '.ok and ([.data | .. | strings] | index($marker) != null)'
   if [[ $attempt == 1 ]]; then
     wait_for_storage
+    # Simulate an archive change without downloading an old release in CI.
+    docker compose exec -T -u abc chrome sh -c '
+      printf "%064d\n" 0 > /config/chrome-cdt-profile/.openclid-bridge.sha256'
   fi
 done

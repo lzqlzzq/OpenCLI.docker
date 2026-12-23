@@ -22,6 +22,7 @@ RUN set -eu; \
       "https://github.com/jackwener/OpenCLI/releases/download/${BRIDGE_ASSET}" -o bridge.zip; \
     echo "$BRIDGE_SHA256  bridge.zip" | sha256sum -c -; \
     /usr/bin/python3 -I -B -m zipfile -e bridge.zip extension; \
+    printf '%s\n' "$BRIDGE_SHA256" > bridge.sha256; \
     rm bridge.zip
 
 COPY --from=cli /usr/local/bin/node /usr/local/bin/node
