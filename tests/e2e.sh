@@ -31,19 +31,21 @@ install_bridge() {
     xdotool getactivewindow getwindowname'
 }
 
-report_bridge() {
+check_registration() {
   docker compose exec -T -u abc chrome node -e '
     const fs = require("node:fs");
+    const dir = "/config/chrome-cdt-profile/Default/";
     for (const name of ["Preferences", "Secure Preferences"]) {
-      const file = "/config/chrome-cdt-profile/Default/" + name;
-      if (!fs.existsSync(file)) continue;
-      const settings = JSON.parse(fs.readFileSync(file)).extensions?.settings || {};
+      if (!fs.existsSync(dir + name)) continue;
+      const settings = JSON.parse(fs.readFileSync(dir + name)).extensions?.settings || {};
       const match = Object.values(settings).find(e => e.path === "/opt/opencli/extension");
-      if (match) console.log("OpenCLI registered in", name, "disable reasons", match.disable_reasons);
+      if (match) {
+        console.log("OpenCLI registered in", name, "disable reasons", match.disable_reasons);
+        process.exit(0);
+      }
     }
+    process.exit(1);
   '
-  curl -fsS -H 'X-OpenCLI: 1' http://127.0.0.1:19825/status |
-    jq -e '{daemonVersion,extensionConnected,extensionVersion} | debug | .extensionConnected'
 }
 
 check_hn() {
@@ -62,13 +64,16 @@ for attempt in 1 2; do
     check_hn "${container[@]}"
     check_hn "${host[@]}"
     install_bridge
+  else
+    check_registration || echo "No persisted OpenCLI extension entry after restart"
   fi
-  for i in {1..75}; do
+  for i in {1..40}; do
     if curl -fsS -H 'X-OpenCLI: 1' http://127.0.0.1:19825/status |
       jq -e '.ok and .daemonVersion and .extensionConnected' >/dev/null; then echo "Bridge connected on probe $i"; break; fi
     sleep 1
   done
-  report_bridge
+  curl -fsS -H 'X-OpenCLI: 1' http://127.0.0.1:19825/status |
+    jq -e '.ok and .daemonVersion and .extensionConnected'
   ./scripts/verify.sh --bridge
   "${host[@]}" doctor | jq -e '.ok and .data.extensionConnected and .data.connectivity.ok'
   echo "Check browser profile on pass $attempt"
@@ -79,4 +84,12 @@ for attempt in 1 2; do
   fi
   "${host[@]}" browser eval --session ci "localStorage.getItem('openclid-ci')" |
     jq -e --arg marker "$marker" '.ok and ([.data | .. | strings] | index($marker) != null)'
+  if [[ $attempt == 1 ]]; then
+    # Chrome batches profile writes. Wait for its extension registration before recycling.
+    for i in {1..30}; do
+      if check_registration; then break; fi
+      sleep 1
+    done
+    check_registration || echo "No persisted OpenCLI extension entry before restart"
+  fi
 done
